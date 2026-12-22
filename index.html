@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Score</title>
+<meta name="claude:search" content="A phone-friendly restaurant lookup and area ranking that splits Google Maps reviews of Japanese restaurants into local (Japanese-language) and foreign reviews and compares their average stars. Search a place or paste a Maps link, then see a red lantern showing the locals' score next to the tourists' score, with the reviews listed underneath.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a frank friend who drinks locally; short, warm, no hype
+   IDEA: a paper menu pinned under a red akachochin lantern
+   PICTURE: the lantern itself, lit, carrying the locals' score
+   COLOUR and TYPE: dark wood, lantern red, rice-paper; Zen Kaku Gothic New
+   LAYOUT: search, then lantern + split bars, then reviews in two columns */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#17120e);--wood:light-dark(#3a2418,#2a1a11);--ink:light-dark(#1d1410,#f1e8da);--mute:light-dark(#6d5d50,#b3a291);--red:#c8102e;--red2:#ff5a4f;--line:light-dark(#e0d5c3,#3a2d23);--card:light-dark(#fffdf8,#201812);--blue:light-dark(#2d5b8a,#8fb5dd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
+.top{background:var(--wood);color:#f6ecdc}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.05;margin:0 0 6px;font-weight:900;text-wrap:balance}
+.sub{color:#d9c7b0;margin:0 0 18px;max-width:60ch}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;border:1px solid #6b4a36;background:#fffaf2;color:#1d1410;flex:1 1 240px;min-height:44px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--red);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+:focus-visible{outline:3px solid var(--red2);outline-offset:2px}
+.keyrow{margin-top:10px;font-size:14px;color:#d9c7b0}
+.keyrow summary{cursor:pointer}
+.keyrow form{margin-top:8px}
+.results{display:grid;gap:8px;margin-top:14px}
+.hit{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;background:#fffaf2;color:#1d1410;padding:10px 14px;font-weight:500}
+.hit small{color:#6d5d50;display:block}
+.msg{color:var(--mute);margin:0}
+.verdict{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:clamp(16px,4vw,48px);align-items:center}
+.lantern{width:100%;max-width:220px;margin:0 auto;display:block}
+h2{font-size:clamp(24px,4vw,32px);line-height:1.1;margin:0 0 4px;text-wrap:balance}
+.addr{color:var(--mute);margin:0 0 16px;font-size:14px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:10px 0}
+.track{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.fill{height:100%;border-radius:7px;transition:width .6s ease}
+.num{text-align:right;font-weight:700;white-space:nowrap}
+.lbl{font-size:14px}
+.lbl small{display:block;color:var(--mute);font-size:13px}
+.take{font-size:17px;font-weight:700;margin:16px 0 8px}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.links a{color:inherit;border:1px solid var(--line);padding:9px 14px;border-radius:10px;text-decoration:none;font-size:14px;min-height:44px;display:inline-flex;align-items:center}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+h3{font-size:18px;margin:0 0 10px}
+.rev{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.rev .meta{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rev p{margin:6px 0 0;font-size:15px;white-space:pre-line}
+.stars{color:var(--red);letter-spacing:1px;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);max-width:70ch}
+.sample{display:inline-block;font-size:13px;background:var(--red);color:#fff;border-radius:6px;padding:1px 8px;margin-bottom:8px}
+.hide{display:none}
+.rankbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rankbar select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;padding:0 8px}
+.rankbar .note{color:#d9c7b0}
+.tag{font-size:13px;font-weight:700;white-space:nowrap}.tag.hype{color:#2d5b8a}.tag.gem{color:var(--red)}.tag.none{color:#6d5d50}
+#savedBox .hit{border:1px solid var(--line)}
+@media(max-width:600px){.verdict{grid-template-columns:1fr}.lantern{max-width:150px}.cols{grid-template-columns:1fr}.row{grid-template-columns:6.5em minmax(0,1fr) 4em}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>What do locals actually think?</h1>
+  <p class="sub">Search an izakaya, paste a Google Maps link, or type an area ("izakaya in Naha") to rank them. Japanese-language reviews count as locals, everything else as visitors.</p>
+  <form id="q"><input id="qi" placeholder="e.g. Uchina Ryori Kokusai-dori, or a maps.app link" autocomplete="off"><button>Check</button></form>
+  <details class="keyrow" id="keybox"><summary>Google API key</summary>
+    <form id="kf"><input id="ki" type="password" placeholder="Places API (New) key" autocomplete="off"><button>Save</button><button type="button" class="ghost" id="demo">Show sample</button></form>
+    <p>Stored only in this browser. Without a key you can still see the sample.</p>
+    <p id="use"></p>
+  </details>
+  <div class="results" id="hits"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+  <p class="msg" id="status">Nothing checked yet.</p>
+  <div id="out" class="hide">
+    <span class="sample hide" id="samp">Sample data, not a real restaurant</span>
+    <div class="verdict">
+      <svg class="lantern" viewBox="0 0 200 280" role="img" aria-labelledby="lt">
+        <title id="lt">Locals' score</title>
+        <defs><radialGradient id="glow" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#ff8a6b"/><stop offset=".55" stop-color="#d81e2c"/><stop offset="1" stop-color="#8c0b1c"/></radialGradient></defs>
+        <line x1="100" y1="0" x2="100" y2="22" stroke="currentColor" stroke-width="3"/>
+        <rect x="62" y="22" width="76" height="18" rx="4" fill="#1d1410"/>
+        <ellipse cx="100" cy="140" rx="86" ry="104" fill="url(#glow)"/>
+        <g stroke="#7a0a19" stroke-width="2" fill="none" opacity=".55">
+          <ellipse cx="100" cy="140" rx="86" ry="70"/><ellipse cx="100" cy="140" rx="86" ry="38"/><line x1="14" y1="140" x2="186" y2="140"/>
+        </g>
+        <ellipse cx="70" cy="95" rx="18" ry="34" fill="#fff" opacity=".18"/>
+        <rect x="62" y="240" width="76" height="18" rx="4" fill="#1d1410"/>
+        <text x="100" y="128" text-anchor="middle" fill="#fff" font-size="20" font-weight="700">地元</text>
+        <text id="lscore" x="100" y="178" text-anchor="middle" fill="#fff" font-size="50" font-weight="900">–</text>
+      </svg>
+      <div>
+        <h2 id="name"></h2>
+        <p class="addr" id="addr"></p>
+        <div id="bars"></div>
+        <p class="take" id="take"></p>
+        <div class="links" id="links"></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band hide" id="revs" style="padding-top:0"><div class="wrap">
+  <div class="cols">
+    <div><h3>Locals (Japanese)</h3><div id="rl"></div></div>
+    <div><h3>Visitors (other languages)</h3><div id="rf"></div></div>
+  </div>
+  <p class="note">Google only hands out 5 reviews per request, so this pulls the Japanese and English sets and merges them (up to about 10). Treat small samples as a hint, not a verdict. Language is a proxy: some locals write in English and some visitors write Japanese.</p>
+</div></section>
+<section class="band hide" id="savedBox" style="padding-top:0"><div class="wrap">
+  <h3>Checked before</h3><div class="results" id="saved"></div>
+  <p><button type="button" class="ghost" id="clear">Clear list</button></p>
+</div></section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let key='';try{key=localStorage.getItem('ls_key')||''}catch(e){}
+if(!key)$('keybox').open=true;
+const API='https://places.googleapis.com/v1/';
+const setStatus=t=>{$('status').textContent=t;$('status').classList.remove('hide')};
+
+const month=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)};
+function bump(kind){try{const u=JSON.parse(localStorage.getItem('ls_use')||'{}');if(u.m!==month()){u.m=month();u.d=0;u.s=0}u[kind]=(u[kind]||0)+1;localStorage.setItem('ls_use',JSON.stringify(u));showUse(u)}catch(e){}}
+function showUse(u){if(!u){try{u=JSON.parse(localStorage.getItem('ls_use')||'{}')}catch(e){u={}}}if(u.m!==month())u={d:0,s:0};$('use').textContent=`This month: ${u.d||0} of 1,000 free review lookups used, ${u.s||0} of 1,000 free searches.`}
+async function api(path,opts,mask){
+  bump(path.startsWith('places:')?'s':'d');
+  const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':mask}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));
+  return j;
+}
+function queryFrom(s){
+  s=s.trim();
+  const m=s.match(/\/maps\/place\/([^/@?]+)/);
+  if(m)return decodeURIComponent(m[1].replace(/\+/g,' '));
+  return s;
+}
+async function search(text){
+  if(!key){setStatus('Add your Google API key first (or tap Show sample).');$('keybox').open=true;return}
+  if(/maps\.app\.goo\.gl|goo\.gl\/maps/.test(text)){setStatus('Short share links can\'t be read here. Open it in a browser, copy the long google.com/maps link, or just type the name.');return}
+  setStatus('Searching…');$('hits').innerHTML='';$('out').classList.add('hide');$('revs').classList.add('hide');
+  try{
+    const j=await api('places:searchText',{method:'POST',body:JSON.stringify({textQuery:queryFrom(text),languageCode:'en',regionCode:'JP',maxResultCount:20})},'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount');
+    const ps=j.places||[];
+    if(!ps.length){setStatus('No places found. Try adding the area, e.g. "Naha".');return}
+    lastHits=ps;
+    if(ps.length===1)return load(ps[0].id);
+    setStatus(`${ps.length} places. Pick one, or rank them all by what locals say.`);
+    $('hits').innerHTML=`<div class="rankbar"><button type="button" id="rankBtn">Rank by locals</button><label>top <select id="rn"><option>5</option><option selected>10</option><option>20</option></select></label><span class="note">Uses 2 lookups per place.</span></div>`+ps.map(p=>`<button class="hit" data-id="${esc(p.id)}"><span>${esc(p.displayName?.text)}<small>${esc(p.formattedAddress)}</small></span><span>${p.rating?esc(p.rating)+'★':''}</span></button>`).join('');
+  }catch(e){setStatus('Google said: '+e.message)}
+}
+const cache=new Map();
+async function details(id){
+  if(cache.has(id))return cache.get(id);
+  const mask='id,displayName,formattedAddress,rating,userRatingCount,googleMapsUri,reviews';
+  const [ja,en]=await Promise.all(['ja','en'].map(l=>api('places/'+encodeURIComponent(id)+'?languageCode='+l,{},mask)));
+  const seen=new Map();
+  for(const r of [...(ja.reviews||[]),...(en.reviews||[])]){
+    const k=r.name||(r.authorAttribution?.displayName+r.publishTime);
+    if(!seen.has(k))seen.set(k,r);
+  }
+  const d={id,name:en.displayName?.text||ja.displayName?.text,jaName:ja.displayName?.text,addr:en.formattedAddress,rating:en.rating,count:en.userRatingCount,uri:en.googleMapsUri,reviews:[...seen.values()].map(r=>({
+    who:r.authorAttribution?.displayName||'Anonymous',
+    stars:r.rating||0,
+    lang:(r.originalText?.languageCode||r.text?.languageCode||'').toLowerCase(),
+    text:r.originalText?.text||r.text?.text||'',
+    when:r.relativePublishTimeDescription||''
+  }))};
+  cache.set(id,d);return d;
+}
+function summary(d){const L=d.reviews.filter(r=>r.lang.startsWith('ja')),F=d.reviews.filter(r=>!r.lang.startsWith('ja'));return{L,F,la:avg(L),fa:avg(F)}}
+async function load(id){
+  $('hits').innerHTML='';setStatus('Reading reviews…');
+  try{const d=await details(id);render(d,false);save(d);$('out').scrollIntoView({behavior:'smooth'})}catch(e){setStatus('Google said: '+e.message)}
+}
+let lastHits=[];
+async function rank(){
+  const n=Math.min(lastHits.length,+$('rn').value||10);
+  const rows=[];
+  for(let i=0;i<n;i++){
+    setStatus(`Reading reviews ${i+1} of ${n}…`);
+    try{const d=await details(lastHits[i].id);const m=summary(d);rows.push({d,...m});save(d)}catch(e){setStatus('Google said: '+e.message);break}
+  }
+  // shrink small samples toward 3.5 so one 5-star review can't top the list
+  const adj=x=>x.la==null?-1:(x.la*x.L.length+3.5*2)/(x.L.length+2);
+  rows.sort((a,b)=>adj(b)-adj(a));
+  setStatus(`Ranked by what locals say (${rows.length} places). Tap one for the reviews.`);
+  $('hits').innerHTML=rows.map(rankRow).join('');
+}
+const fmt=v=>v==null?'–':v.toFixed(1);
+function rankRow(x){
+  const g=x.la!=null&&x.fa!=null?x.fa-x.la:null;
+  const flag=x.la==null?'none':g!=null&&g>=0.5?'hype':g!=null&&g<=-0.3?'gem':'';
+  return `<button class="hit" data-id="${esc(x.d.id)}"><span>${esc(x.d.name)}<small>Locals ${fmt(x.la)}★ (${x.L.length}) · Visitors ${fmt(x.fa)}★ (${x.F.length}) · Google ${esc(x.d.rating??'–')}★</small></span><span class="tag ${flag}">${{none:'no locals',hype:'hype',gem:'gem'}[flag]||''}</span></button>`;
+}
+function save(d){
+  try{const m=summary(d);const s=JSON.parse(localStorage.getItem('ls_saved')||'[]').filter(x=>x.id!==d.id);
+  s.unshift({id:d.id,name:d.name,la:m.la,fa:m.fa,nl:m.L.length,nf:m.F.length,g:d.rating??null});
+  localStorage.setItem('ls_saved',JSON.stringify(s.slice(0,50)));showSaved()}catch(e){}
+}
+function showSaved(){
+  let s=[];try{s=JSON.parse(localStorage.getItem('ls_saved')||'[]')}catch(e){}
+  $('savedBox').classList.toggle('hide',!s.length);
+  $('saved').innerHTML=s.map(x=>`<button class="hit" data-id="${esc(x.id)}"><span>${esc(x.name)}<small>Locals ${fmt(x.la)}★ (${+x.nl||0}) · Visitors ${fmt(x.fa)}★ (${+x.nf||0}) · Google ${esc(x.g??'–')}★</small></span></button>`).join('');
+}
+const avg=a=>a.length?a.reduce((s,r)=>s+r.stars,0)/a.length:null;
+const stars=n=>'★'.repeat(Math.round(n))+'☆'.repeat(5-Math.round(n));
+function bar(label,sub,v,color){
+  return `<div class="row"><div class="lbl">${label}<small>${sub}</small></div><div class="track"><div class="fill" style="width:${v==null?0:(v/5*100).toFixed(1)}%;background:${color}"></div></div><div class="num">${v==null?'–':v.toFixed(1)+'★'}</div></div>`;
+}
+function render(d,isSample){
+  setStatus('');$('status').classList.add('hide');
+  const {L,F,la,fa}=summary(d);
+  $('samp').classList.toggle('hide',!isSample);
+  $('name').textContent=d.name+(d.jaName&&d.jaName!==d.name?'  '+d.jaName:'');
+  $('addr').textContent=d.addr||'';
+  $('lscore').textContent=la==null?'–':la.toFixed(1);
+  $('bars').innerHTML=
+    bar('Google overall',(d.count||0).toLocaleString()+' ratings',d.rating??null,'var(--mute)')+
+    bar('Locals',L.length+' reviews read',la,'var(--red)')+
+    bar('Visitors',F.length+' reviews read',fa,'var(--blue)');
+  let t;
+  if(la==null)t='No Japanese reviews in the sample. Likely a tourist spot; check Tabelog before trusting the stars.';
+  else if(fa==null)t='Only locals reviewing. Usually a good sign for an izakaya.';
+  else{const g=fa-la;t=g>=0.5?`Visitors rate it ${g.toFixed(1)}★ higher than locals. Hype alert.`:g<=-0.3?`Locals like it more than visitors do (${(-g).toFixed(1)}★). Hidden gem energy.`:'Locals and visitors roughly agree.'}
+  if(L.length+F.length<6)t+=' Small sample.';
+  $('take').textContent=t;
+  const q=encodeURIComponent((d.jaName||d.name)+' 食べログ');
+  $('links').innerHTML=(d.uri?`<a href="${esc(d.uri)}" target="_blank" rel="noopener">Open in Google Maps</a>`:'')+`<a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Find on Tabelog</a>`;
+  const card=r=>`<div class="rev"><div class="meta"><span>${esc(r.who)} · ${esc(r.lang||'?')}</span><span class="stars">${stars(r.stars)}</span></div><p>${esc(r.text.length>400?r.text.slice(0,400)+'…':r.text)}</p><div class="meta"><span>${esc(r.when)}</span></div></div>`;
+  $('rl').innerHTML=L.map(card).join('')||'<p class="msg">None in this sample.</p>';
+  $('rf').innerHTML=F.map(card).join('')||'<p class="msg">None in this sample.</p>';
+  $('out').classList.remove('hide');$('revs').classList.remove('hide');
+}
+const SAMPLE={name:'Sakaba Tsurukame',jaName:'酒場 鶴亀',addr:'Sample address, Naha, Okinawa',rating:4.6,count:812,reviews:[
+ {who:'Jake R.',stars:5,lang:'en',text:'Amazing!! Staff so friendly, best food of our whole trip. English menu. Must go!',when:'2 weeks ago'},
+ {who:'Sofia M.',stars:5,lang:'es',text:'Increíble experiencia, muy auténtico.',when:'a month ago'},
+ {who:'Kim J.',stars:5,lang:'ko',text:'분위기 최고, 오리온 맥주 맛있어요.',when:'3 weeks ago'},
+ {who:'Tom B.',stars:4,lang:'en',text:'Good vibes, a bit pricey but worth it for the experience.',when:'2 months ago'},
+ {who:'田中',stars:3,lang:'ja',text:'観光客向け。雰囲気は良いが料理は普通。値段は高め。',when:'1 month ago'},
+ {who:'ゆうき',stars:3,lang:'ja',text:'ゴーヤチャンプルーは味が薄い。泡盛の種類は多い。',when:'3 months ago'},
+ {who:'K.S',stars:4,lang:'ja',text:'接客は丁寧。混んでいるので予約推奨。',when:'2 months ago'}
+]};
+$('q').addEventListener('submit',e=>{e.preventDefault();const v=$('qi').value;if(v.trim())search(v)});
+$('kf').addEventListener('submit',e=>{e.preventDefault();key=$('ki').value.trim();try{localStorage.setItem('ls_key',key)}catch(err){}$('keybox').open=false;setStatus(key?'Key saved. Search away.':'Key cleared.')});
+$('demo').addEventListener('click',()=>render(SAMPLE,true));
+$('hits').addEventListener('click',e=>{if(e.target.closest('#rankBtn'))return rank();const b=e.target.closest('.hit');if(b)load(b.dataset.id)});
+$('saved').addEventListener('click',e=>{const b=e.target.closest('.hit');if(b){load(b.dataset.id);window.scrollTo({top:0})}});
+$('clear').addEventListener('click',()=>{try{localStorage.removeItem('ls_saved')}catch(e){}showSaved()});
+showSaved();showUse();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+﻿
+# added by cleanup 2026-12-22
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+.next/
+_to_delete/
+_ToDelete/
+*.log
+.env
+.env.*
+!.env.example
+desktop.ini
+Thumbs.db
+.claude/settings.local.json
