@@ -110,6 +110,9 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;padding:0 
     <div class="areas" id="areas"></div>
     <div class="ideas" id="ideas"></div>
     <div class="bar2"><button type="button" id="surprise">Surprise me</button><button type="button" class="ghost" id="demo">See a sample result</button></div>
+    <h2 style="margin-top:34px">Every review counted</h2>
+    <p class="msg" style="margin-bottom:14px">Ten Tokyo izakayas scored from all their written Google reviews, not just the few Google hands out. Biggest visitor hype first.</p>
+    <div class="results" id="full"></div>
   </div>
   <div id="list" class="hide">
     <div class="bar2" id="tools"></div>
@@ -237,10 +240,31 @@ async function details(id){
   }))};
   cache.set(id,d);return d;
 }
-function summary(d){const L=d.reviews.filter(r=>r.lang.startsWith('ja')),F=d.reviews.filter(r=>!r.lang.startsWith('ja'));return{L,F,la:avg(L),fa:avg(F)}}
+function summary(d){const L=d.reviews.filter(r=>r.lang.startsWith('ja')),F=d.reviews.filter(r=>!r.lang.startsWith('ja')),f=fullOf(d.id);return{L,F,la:avg(L),fa:avg(F),nl:L.length,nf:F.length,...(f&&{la:f.la,fa:f.fa,nl:f.nl,nf:f.nf})}}
+// Averages over every written review, from tools/all_reviews_test.py (fetched 2026-12-29). nx = stars only, language unknown.
+// v: hype = visitors clearly higher (gap beyond its 95% margin), same = no clear gap, few = under 10 visitor reviews, so no visitor score
+const FULL=[
+ ['ChIJnwbl7e-LGGARLR7Qgyt-c4k',"Andy's Shin Hinomoto",'新日の基','Yurakucho',3.93,229,4.50,434,484,4.3,'hype'],
+ ['ChIJO4CcDCGMGGARwKOwMHYu3mI','Shinsuke','シンスケ','Yushima',3.88,132,4.73,22,142,4.1,'hype'],
+ ['ChIJrys7QMCOGGARlQ1jhavshJc','Shōchan','','Asakusa',3.93,391,4.38,37,230,4.0,'hype'],
+ ['ChIJn-vIENeMGGARupKqXakdVIA','Motsuyaki Ucchan','','Omoide Yokocho, Shinjuku',4.09,304,3.79,105,225,4.1,'same'],
+ ['ChIJq9q1EdeMGGARpZSuwfBubf4','Yasubee','安兵衛','Omoide Yokocho, Shinjuku',3.81,111,3.73,49,141,3.7,'same'],
+ ['ChIJ_-WzTU6NGGAReIFVAdkAG1M','TORA - Hanamachi Izakaya','','Dogenzaka, Shibuya',4.57,86,4.46,166,63,4.5,'same'],
+ ['ChIJ9zUrLXSNGGART10SwXblMKI','Edo Ichi','江戸一','Otsuka',4.27,64,null,0,47,4.2,'few'],
+ ['ChIJvxFiilqMGGARY3tMk5NgWJs','Isetō','伊勢藤','Kagurazaka',4.05,77,null,1,48,4.1,'few'],
+ ['ChIJ42zbVACNGGAR09IY8FJVn7k','Goen','ごえん','Ikebukuro',4.59,511,null,3,386,4.6,'few'],
+ ['ChIJlT2IW1SMGGARZHeLybWU7Lk','Kagahiro','加賀廣','Edogawabashi',4.31,64,null,2,61,4.3,'few']
+].map(([id,name,jaName,addr,la,nl,fa,nf,nx,g,v])=>({id,name,jaName,addr:addr+', Tokyo',la,nl,fa,nf,nx,g,v,n:nl+nf+nx}));
+const fullOf=id=>FULL.find(f=>f.id===id);
+function openFull(f){
+  render({id:f.id,name:f.name,jaName:f.jaName,addr:f.addr,rating:f.g,count:f.n,uri:'https://www.google.com/maps/place/?q=place_id:'+f.id,reviews:[]},false);
+  $('revs').classList.add('hide');window.scrollTo({top:0});
+}
 async function load(id){
+  const f=fullOf(id);
+  if(f&&!key){from='home';return openFull(f)}
   const me=++run;setStatus('Reading reviews…');
-  try{const d=await details(id);save(d);if(me!==run)return;from=view==='list'?'list':'home';if(from==='list'&&items.length<2)from='home';render(d,false);window.scrollTo({top:0})}catch(e){if(me===run)setStatus('Google said: '+e.message)}
+  try{const d=await details(id);save(d);if(me!==run)return;from=view==='list'?'list':'home';if(from==='list'&&items.length<2)from='home';render(d,false);window.scrollTo({top:0})}catch(e){if(me!==run)return;if(f){from=view==='list'?'list':'home';openFull(f)}setStatus('Google said: '+e.message)}
 }
 async function rank(){
   const n=Math.min(lastHits.length,+$('rn').value||10),pick=sorted(items,hitSort).slice(0,n);
@@ -259,7 +283,7 @@ const fmt=v=>v==null?'–':(+v).toFixed(1);
 // two imaginary 3.5-star reviews are mixed in, so one 5-star review can't top the list
 const adj=x=>x.la==null?null:(x.la*x.nl+3.5*2)/(x.nl+2);
 const gap=x=>x.la==null||x.fa==null?null:x.la-x.fa;
-const brief=d=>{const m=summary(d);return{id:d.id,name:d.name,la:m.la,fa:m.fa,nl:m.L.length,nf:m.F.length,g:d.rating??null}};
+const brief=d=>{const m=summary(d);return{id:d.id,name:d.name,la:m.la,fa:m.fa,nl:m.nl,nf:m.nf,g:d.rating??null}};
 const SORTS={
   order:['',()=>0],
   adj:["Adjusted locals' score",adj],
@@ -278,11 +302,11 @@ function sorted(a,k){
 }
 const options=(keys,cur,first)=>keys.map(k=>`<option value="${k}"${k===cur?' selected':''}>${k==='order'?first:SORTS[k][0]}</option>`).join('');
 function card(x,sort){
-  const g=gap(x),has=x.la!==undefined;
-  const flag=!has?'':x.la==null?'none':g!=null&&g<=-0.5?'hype':g!=null&&g>=0.3?'gem':'';
+  const g=gap(x),has=x.la!==undefined,f=has&&fullOf(x.id),read=f?' reviews':' read';
+  const flag=f?f.v:!has?'':x.la==null?'none':g!=null&&g<=-0.5?'hype':g!=null&&g>=0.3?'gem':'';
   const box=(k,label,v,sub)=>`<span class="${sort===k?'on':''}">${label}<b>${fmt(v)}★</b>${sub}</span>`;
-  return `<button type="button" class="hit" data-id="${esc(x.id)}">${x.photo?photoBox(x.photo):''}<span class="body"><span class="head"><span>${esc(x.name)}</span><span class="tag ${flag}">${{none:'no locals',hype:'hype',gem:'gem'}[flag]||''}</span></span>${x.addr?`<small>${esc(x.addr)}</small>`:''}${
-    has?`<span class="scores">${box('la','Locals',x.la,(+x.nl||0)+' read')}${box('adj','Adjusted',adj(x),'locals')}${box('fa','Visitors',x.fa,(+x.nf||0)+' read')}${box('g','Google',x.g,'overall')}</span>`
+  return `<button type="button" class="hit" data-id="${esc(x.id)}">${x.photo?photoBox(x.photo):''}<span class="body"><span class="head"><span>${esc(x.name)}</span><span class="tag ${flag==='same'||flag==='few'?'none':flag}">${{none:'no locals',hype:'hype',gem:'gem',same:'no clear gap',few:'nearly all Japanese'}[flag]||''}</span></span>${x.addr?`<small>${esc(x.addr)}</small>`:''}${
+    has?`<span class="scores">${box('la','Locals',x.la,(+x.nl||0)+read)}${box('adj','Adjusted',adj(x),'locals')}${box('fa','Visitors',x.fa,(+x.nf||0)+read)}${box('g','Google',x.g,'overall')}</span>`
     :`<small>Google overall ${fmt(x.g)}★ from ${(x.n||0).toLocaleString()} ratings</small>`}${x.photo?credit(x.photo):''}</span></button>`;
 }
 function drawHits(){
@@ -313,11 +337,12 @@ const watchPhotos=root=>root.querySelectorAll('.ph[data-p]').forEach(e=>seer.obs
 
 let savedSort='order';
 const readSaved=()=>{try{return JSON.parse(localStorage.getItem('ls_saved')||'[]')}catch(e){return[]}};
+const withFull=x=>{const f=fullOf(x.id);return f?{...x,la:f.la,fa:f.fa,nl:f.nl,nf:f.nf}:x};
 function save(d){
   try{localStorage.setItem('ls_saved',JSON.stringify([brief(d),...readSaved().filter(x=>x.id!==d.id)].slice(0,50)));showSaved()}catch(e){}
 }
 function showSaved(){
-  const s=readSaved();
+  const s=readSaved().map(withFull);
   $('savedBox').classList.toggle('hide',!s.length||view!=='home');
   $('savedSort').innerHTML=options(['order','adj','la','fa','g','gem','hype','nl','name'],savedSort,'Recently checked');
   $('saved').innerHTML=sorted(s,savedSort).map(x=>card(x,savedSort)).join('');
@@ -329,7 +354,7 @@ function bar(label,sub,v,color){
 }
 function render(d,isSample){
   show('place');
-  const {L,F,la,fa}=summary(d),ad=adj({la,nl:L.length});
+  const {L,F,la,fa,nl,nf}=summary(d),ad=adj({la,nl}),full=fullOf(d.id),read=full?' reviews, all counted':' reviews read';
   $('hero').innerHTML=photoBox(d.photo,'hero');
   const by=$('hero').innerHTML&&d.photo.authorAttributions?.[0];
   if(by?.displayName)$('hero').innerHTML+=`<p class="credit">Photo: ${/^(https:)?\/\//.test(by.uri||'')?`<a href="${esc(by.uri.replace(/^\/\//,'https://'))}" target="_blank" rel="noopener">${esc(by.displayName)}</a>`:esc(by.displayName)}</p>`;
@@ -340,15 +365,16 @@ function render(d,isSample){
   $('lscore').textContent=fmt(la);
   $('ladj').textContent=ad==null?'':'adjusted '+fmt(ad);
   $('bars').innerHTML=
-    bar("Locals' average",L.length+' reviews read',la,'var(--red)')+
+    bar("Locals' average",nl+read,la,'var(--red)')+
     bar('Locals, adjusted','allows for few reviews',ad,'var(--red2)')+
-    bar("Visitors' average",F.length+' reviews read',fa,'var(--blue)')+
+    bar("Visitors' average",full&&fa==null?nf+' reviews, too few to score':nf+read,fa,'var(--blue)')+
     bar('Google overall',(d.count||0).toLocaleString()+' ratings',d.rating??null,'var(--mute)');
   let t;
-  if(la==null)t='No Japanese reviews in the sample. Likely a tourist spot; check Tabelog before trusting the stars.';
+  if(full)t={hype:`Visitors rate it ${(fa-la).toFixed(1)}★ higher than Japanese reviewers do.`,same:'No clear difference between Japanese reviewers and visitors.',few:'Nearly all written reviews are in Japanese, so there is no visitor score to compare.'}[full.v]+` Counted on 29 December 2026. Another ${full.nx} reviews had stars but no text, so their language is unknown.`;
+  else if(la==null)t='No Japanese reviews in the sample. Likely a tourist spot; check Tabelog before trusting the stars.';
   else if(fa==null)t='Only locals reviewing. Usually a good sign for an izakaya.';
   else{const g=fa-la;t=g>=0.5?`Visitors rate it ${g.toFixed(1)}★ higher than locals. Hype alert.`:g<=-0.3?`Locals like it more than visitors do (${(-g).toFixed(1)}★). Hidden gem energy.`:'Locals and visitors roughly agree.'}
-  if(L.length+F.length<6)t+=' Small sample.';
+  if(!full&&L.length+F.length<6)t+=' Small sample.';
   $('take').textContent=t;
   const q=encodeURIComponent((d.jaName||d.name)+' 食べログ');
   $('links').innerHTML=(d.uri?`<a href="${esc(d.uri)}" target="_blank" rel="noopener">Open in Google Maps</a>`:'')+`<a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Find on Tabelog</a>`;
@@ -395,6 +421,8 @@ $('tools').addEventListener('click',e=>{if(e.target.closest('#rankBtn'))rank()})
 $('tools').addEventListener('change',e=>{if(e.target.id==='hitSort'){hitSort=e.target.value;$('hits').innerHTML=sorted(items,hitSort).map(x=>card(x,hitSort)).join('');watchPhotos($('hits'))}});
 $('hits').addEventListener('click',e=>{const b=e.target.closest('.hit');if(b)load(b.dataset.id)});
 $('saved').addEventListener('click',e=>{const b=e.target.closest('.hit');if(b)load(b.dataset.id)});
+$('full').innerHTML=sorted(FULL,'hype').map(x=>card(x,'')).join('');
+$('full').addEventListener('click',e=>{const b=e.target.closest('.hit');if(b)load(b.dataset.id)});
 $('savedSort').addEventListener('change',e=>{savedSort=e.target.value;showSaved()});
 $('photos').checked=photosOn;
 $('photos').addEventListener('change',e=>{photosOn=e.target.checked;try{localStorage.setItem('ls_photos',photosOn?'1':'0')}catch(err){}drawHits()});
