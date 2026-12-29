@@ -4,13 +4,13 @@
   python tools/all_reviews_test.py --fetch       download the reviews with Apify, then report
   python tools/all_reviews_test.py               report on the last download
 
+Add --tourist to use the second set, izakayas in tourist areas. Each set has its own download file.
 --fetch reads APIFY_TOKEN from .env.local. Downloads stay in data/. Git ignores both.
 """
 import base64, json, math, re, struct, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data" / "all_reviews.json"
 API = "https://api.apify.com/v2"
 MAX_USD = 2          # Apify stops the run at this charge
 MAX_PER_PLACE = 1500
@@ -24,6 +24,17 @@ PLACES = [
     ("Goen (Ikebukuro)", "0x60188d0054db6ce3:0xb99f5552f018d2d3", "English menus, big station; guess: visitors higher"),
     ("Kagahiro (Edogawabashi)", "0x60188c545b883d95:0xb9ec94b5c98b7764", "neighbourhood place; guess: no real gap"),
 ]
+TOURIST = [
+    ("Shin Hinomoto (Yurakucho)", "0x60188befede5069f:0x89737e2b83d01e2d", "English-run, under the tracks; guess: visitors higher"),
+    ("Ucchan (Omoide Yokocho)", "0x60188cd710c8eb9f:0x80541da95daa92ba", "grill bar in a tourist alley; guess: visitors higher"),
+    ("Yasubee (Omoide Yokocho)", "0x60188cd711b5daab:0xfe6d6ef0c1ae94a5", "same alley, low Google score; guess: no real gap"),
+    ("Shochan (Asakusa)", "0x60188ec0403b2baf:0x9784ecab85630d95", "Hoppy Street stew bar; guess: visitors higher"),
+    ("TORA (Shibuya)", "0x60188d4e4db3e5ff:0x531b00d901558178", "nightlife area; guess: visitors higher"),
+]
+if "--tourist" in sys.argv:
+    PLACES, DATA = TOURIST, ROOT / "data" / "tourist_reviews.json"
+else:
+    DATA = ROOT / "data" / "all_reviews.json"
 
 
 def place_id(feature):
@@ -76,16 +87,16 @@ def report(items):
             continue
         seen.add(rid)
         by.setdefault(r.get("placeId"), []).append(r)
-    print(f"{'place':<25}{'got/listed':>12}{'Japanese':>13}{'other':>13}{'no text':>13}{'gap':>15}  verdict")
+    print(f"{'place':<27}{'got/listed':>12}{'Japanese':>13}{'other':>13}{'no text':>13}{'gap':>15}  verdict")
     for name, feature, why in PLACES:
         rs = by.get(place_id(feature), [])
         c = compare(rs)
         listed = next((r["reviewsCount"] for r in rs if r.get("reviewsCount")), "?")
         gap = "-" if c["gap"] is None else f"{c['gap']:+.2f} +/-{c['margin']:.2f}"
         cell = lambda m, n: f"{f(m)} ({n})"
-        print(f"{name:<25}{str(len(rs)) + '/' + str(listed):>12}{cell(c['mj'], c['nj']):>13}{cell(c['mo'], c['no']):>13}"
+        print(f"{name:<27}{str(len(rs)) + '/' + str(listed):>12}{cell(c['mj'], c['nj']):>13}{cell(c['mo'], c['no']):>13}"
               f"{cell(c['mx'], c['nx']):>13}{gap:>15}  {c['verdict']}")
-        print(f"{'':<25}{why}")
+        print(f"{'':<27}{why}")
     print("\ngap = other minus Japanese. +/- is the 95% margin; a gap smaller than that could be chance.")
 
 
@@ -123,7 +134,7 @@ def fetch():
 
 def self_test():
     R = lambda s, lang, text="x": {"stars": s, "originalLanguage": lang, "text": text}
-    assert place_id(PLACES[3][1]) == "ChIJ42zbVACNGGAR09IY8FJVn7k"  # as Google Maps gives it for Goen
+    assert place_id("0x60188d0054db6ce3:0xb99f5552f018d2d3") == "ChIJ42zbVACNGGAR09IY8FJVn7k"  # as Google Maps gives it for Goen
     assert compare([R(3, "ja"), R(4, "ja")] * 20 + [R(5, "en"), R(4, "ko")] * 20)["verdict"] == "visitors higher"
     assert compare([R(5, "ja"), R(4, "ja")] * 20 + [R(3, "en"), R(2, "en")] * 20)["verdict"] == "Japanese higher"
     assert compare([R(3, "ja"), R(5, "ja")] * 20 + [R(3, "en"), R(5, "en")] * 20)["verdict"] == "no clear gap"
