@@ -17,3 +17,6 @@ _ToDelete/
 desktop.ini
 Thumbs.db
 .claude/settings.local.json
+
+# downloaded reviews
+data/
